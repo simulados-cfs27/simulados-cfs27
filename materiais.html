@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Materiais de estudo · CB MARTINS</title>
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#f4f6fa;color:#222;line-height:1.5}
+header{background:#1e3a5f;color:#fff;padding:12px 20px}
+header a{color:#fff;margin-right:14px}
+main{max-width:980px;margin:20px auto;padding:0 16px}
+.card{background:#fff;border-radius:8px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+label{display:block;font-weight:bold;margin:10px 0 4px}
+input,select,textarea{width:100%;box-sizing:border-box;padding:8px;font-size:15px;border:1px solid #bbb;border-radius:4px}
+textarea{min-height:180px}
+button{padding:8px 14px;border:0;border-radius:4px;background:#1e3a5f;color:#fff;cursor:pointer;margin:8px 6px 0 0}
+button.sec{background:#666}
+button.perigo{background:#b91c1c}
+.item{padding:8px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.texto{white-space:pre-wrap;font-size:16px;background:#fff;padding:12px;border:1px solid #ddd;border-radius:6px}
+.hl-lei{color:#1d4ed8;font-weight:bold}
+.hl-pega{color:#b91c1c;font-weight:bold}
+.hl-prazo{color:#15803d;font-weight:bold}
+.hl-comp{color:#7e22ce;font-weight:bold}
+.hl-extra{background:#fde68a}
+.legenda span{margin-right:12px;font-size:14px}
+.resumo{background:#eef6ff;border-left:4px solid #1e3a5f;padding:10px;margin-bottom:10px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+<strong>Materiais de estudo</strong> · criado por CB MARTINS<br>
+<a href="index.html">← Voltar aos simulados</a>
+</header>
+<main>
+
+<div class="card">
+<h2>Novo material</h2>
+<label>Título</label>
+<input id="titulo" placeholder="Ex.: Diretriz PM3-001, ICC 001, Caderno 70 Exercícios">
+<label>Tipo</label>
+<select id="tipo">
+<option>Diretriz / NI</option>
+<option>ICC / Processo</option>
+<option>Lei / Código</option>
+<option>Caderno de exercícios</option>
+<option>Manual</option>
+<option>Outro</option>
+</select>
+<label>Resumo (opcional, aparece no topo)</label>
+<textarea id="resumo" style="min-height:90px"></textarea>
+<label>Texto do material (cole aqui)</label>
+<textarea id="texto"></textarea>
+<label>Palavras para destacar em amarelo (separadas por vírgula, opcional)</label>
+<input id="extras" placeholder="Ex.: Comando de Policiamento, 90 dias">
+<button onclick="salvar()">Salvar material</button>
+<button class="sec" onclick="limpar()">Limpar campos</button>
+</div>
+
+<div class="card">
+<h2>Meus materiais</h2>
+<label>Filtrar por tipo</label>
+<select id="filtro" onchange="listar()">
+<option value="">Todos</option>
+<option>Diretriz / NI</option>
+<option>ICC / Processo</option>
+<option>Lei / Código</option>
+<option>Caderno de exercícios</option>
+<option>Manual</option>
+<option>Outro</option>
+</select>
+<div id="lista"></div>
+<button onclick="verJuntos()">Juntar os materiais deste filtro para estudar</button>
+</div>
+
+<div class="card" id="visor" style="display:none">
+<h2 id="vTitulo"></h2>
+<div class="legenda">
+<span class="hl-lei">■ Lei, artigo, inciso</span>
+<span class="hl-pega">■ Pegadinha (somente, exceto, nunca...)</span>
+<span class="hl-prazo">■ Prazo ou percentual</span>
+<span class="hl-comp">■ Competência ou autoridade</span>
+<span class="hl-extra">■ Palavra sua</span>
+</div>
+<label><input type="checkbox" id="mostrarDestaque" checked onchange="mostrar()" style="width:auto"> Mostrar destaques</label>
+<div id="vResumo"></div>
+<div class="texto" id="vTexto"></div>
+<button class="sec" onclick="fechar()">Fechar</button>
+</div>
+
+</main>
+<script>
+const CHAVE = 'pcfs.materiais';
+let aberto = [];
+
+function carregar(){ try { return JSON.parse(localStorage.getItem(CHAVE) || '[]'); } catch(e){ return []; } }
+function gravar(l){ localStorage.setItem(CHAVE, JSON.stringify(l)); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escRe(s){ return s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); }
+
+function destacar(texto, extras){
+  const partes = [
+    ['lei', '(?<!\\p{L})(?:art\\.?\\s*\\d+[º°ª]?|artigo\\s+\\d+|§\\s*\\d+[º°]?|inciso\\s+[IVXLCDM]+|alínea\\s+[a-z]\\)?|(?:Lei|Decreto|Decreto-Lei|Resolução|Portaria|Instrução|Diretriz|Norma)\\s+(?:n[º°o]\\.?\\s*)?\\d[\\d./-]*)(?!\\p{L})'],
+    ['pega', '(?<!\\p{L})(?:somente|apenas|exclusivamente|nunca|sempre|jamais|vedad[oa]s?|proibid[oa]s?|exceto|salvo|sem prejuízo|em nenhuma hipótese|obrigatoriamente|não será|não poderá)(?!\\p{L})'],
+    ['prazo', '\\d+(?:[.,]\\d+)?\\s*(?:%|dias?|horas?|minutos?|meses|anos|salários)|(?<!\\p{L})prazos?(?!\\p{L})'],
+    ['comp', '(?<!\\p{L})(?:competência|compete|cabe|cabem|autoridade|comandante|delegado|juiz|corregedoria)(?!\\p{L})']
+  ];
+  const termos = (extras || '').split(',').map(t => t.trim()).filter(Boolean);
+  if (termos.length) partes.push(['extra', '(?<!\\p{L})(?:' + termos.map(t => escRe(esc(t))).join('|') + ')(?!\\p{L})']);
+  const re = new RegExp(partes.map(p => '(?<' + p[0] + '>' + p[1] + ')').join('|'), 'giu');
+  return esc(texto).replace(re, (...args) => {
+    const g = args[args.length - 1];
+    const cls = ['lei','pega','prazo','comp','extra'].find(k => g[k] !== undefined);
+    return '<span class="hl-' + cls + '">' + args[0] + '</span>';
+  });
+}
+
+function salvar(){
+  const titulo = document.getElementById('titulo').value.trim();
+  const texto = document.getElementById('texto').value.trim();
+  if (!titulo || !texto){ alert('Preencha pelo menos o título e o texto.'); return; }
+  const l = carregar();
+  l.push({
+    id: Date.now(),
+    titulo,
+    tipo: document.getElementById('tipo').value,
+    resumo: document.getElementById('resumo').value.trim(),
+    texto,
+    extras: document.getElementById('extras').value.trim(),
+    data: new Date().toLocaleString('pt-BR')
+  });
+  gravar(l);
+  limpar();
+  listar();
+  alert('Material salvo neste navegador.');
+}
+
+function limpar(){ ['titulo','resumo','texto','extras'].forEach(i => document.getElementById(i).value = ''); }
+
+function listar(){
+  const f = document.getElementById('filtro').value;
+  const itens = carregar().filter(m => !f || m.tipo === f);
+  const div = document.getElementById('lista');
+  if (!itens.length){ div.innerHTML = '<p>Nenhum material salvo.</p>'; return; }
+  div.innerHTML = itens.map(m =>
+    `<div class="item"><span><strong>${esc(m.titulo)}</strong> · ${esc(m.tipo)} · ${esc(m.data)}</span>` +
+    `<span><button onclick="abrir(${m.id})">Abrir</button><button class="perigo" onclick="excluir(${m.id})">Excluir</button></span></div>`
+  ).join('');
+}
+
+function abrir(id){ aberto = carregar().filter(m => m.id === id); mostrar(); }
+
+function verJuntos(){
+  const f = document.getElementById('filtro').value;
+  aberto = carregar().filter(m => !f || m.tipo === f);
+  if (!aberto.length){ alert('Nenhum material neste filtro.'); return; }
+  mostrar();
+}
+
+function mostrar(){
+  const mostrarDest = document.getElementById('mostrarDestaque').checked;
+  document.getElementById('vTitulo').textContent = aberto.length === 1 ? aberto[0].titulo : 'Materiais juntos (' + aberto.length + ')';
+  document.getElementById('vResumo').innerHTML = aberto.filter(m => m.resumo).map(m =>
+    `<div class="resumo"><strong>Resumo · ${esc(m.titulo)}</strong><br>${esc(m.resumo)}</div>`).join('');
+  document.getElementById('vTexto').innerHTML = aberto.map(m => {
+    const corpo = mostrarDest ? destacar(m.texto, m.extras) : esc(m.texto);
+    return (aberto.length > 1 ? `<h3>${esc(m.titulo)}</h3>` : '') + corpo;
+  }).join('<hr>');
+  const vis = document.getElementById('visor');
+  vis.style.display = 'block';
+  vis.scrollIntoView({ behavior: 'smooth' });
+}
+
+function fechar(){ document.getElementById('visor').style.display = 'none'; aberto = []; }
+
+function excluir(id){
+  if (!confirm('Excluir este material?')) return;
+  gravar(carregar().filter(m => m.id !== id));
+  fechar();
+  listar();
+}
+
+listar();
+</script>
+</body>
+</html>
